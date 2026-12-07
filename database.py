@@ -1,3 +1,4 @@
+from datetime import date
 import sqlite3
 
 DB_NAME = "butce.db"
@@ -123,5 +124,64 @@ def aylik_limit_kaydet(limit_tutar):
         (limit_tutar,),
     )
 
+    conn.commit()
+    conn.close()
+
+
+def _ay_tarihi(ay_farki, gun):
+    """Bugünden geriye doğru belirtilen ay farkı için güvenli YYYY-AA-GG tarihi üretir."""
+    bugun = date.today()
+    yil = bugun.year
+    ay = bugun.month - ay_farki
+    while ay <= 0:
+        ay += 12
+        yil -= 1
+    max_gun = bugun.day if ay_farki == 0 else 28
+    return date(yil, ay, min(gun, max_gun)).strftime("%Y-%m-%d")
+
+
+def ornek_veri_yukle():
+    """Son 3 aya dağılmış gerçekçi demo kayıtları ve örnek bir bütçe limiti ekler."""
+    ornek_kayitlar = [
+        # 2 ay önce
+        (_ay_tarihi(2, 2), "Gelir", "Maaş / Burs", 18000.0, "Aylık burs ve part-time gelir"),
+        (_ay_tarihi(2, 5), "Gider", "Kira / Faturalar", 7500.0, "Ev kirası ve aidat"),
+        (_ay_tarihi(2, 12), "Gider", "Yemek", 3200.0, "Market ve yemekhane harcamaları"),
+        (_ay_tarihi(2, 19), "Gider", "Ulaşım", 1100.0, "Toplu taşıma abonman"),
+        # 1 ay önce
+        (_ay_tarihi(1, 2), "Gelir", "Maaş / Burs", 18500.0, "Aylık burs ve freelance proje"),
+        (_ay_tarihi(1, 5), "Gider", "Kira / Faturalar", 7800.0, "Kira, elektrik ve internet"),
+        (_ay_tarihi(1, 14), "Gider", "Yemek", 3600.0, "Aylık market alışverişi"),
+        (_ay_tarihi(1, 20), "Gider", "Alışveriş", 2400.0, "Kışlık giyim"),
+        (_ay_tarihi(1, 25), "Gider", "Eğlence", 1200.0, "Sinema ve kafe"),
+        # Bu ay
+        (_ay_tarihi(0, 1), "Gelir", "Maaş / Burs", 19000.0, "Aylık gelir"),
+        (_ay_tarihi(0, 2), "Gider", "Kira / Faturalar", 7900.0, "Kira ve faturalar"),
+        (_ay_tarihi(0, 4), "Gider", "Yemek", 3450.0, "Market ve dışarıda yemek"),
+        (_ay_tarihi(0, 6), "Gider", "Ulaşım", 1400.0, "Ulaşım ve yakıt"),
+    ]
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.executemany(
+        """
+        INSERT INTO islemler (tarih, tip, kategori, tutar, aciklama)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        ornek_kayitlar,
+    )
+    conn.commit()
+    conn.close()
+
+    if aylik_limit_getir() == 0.0:
+        aylik_limit_kaydet(15000.0)
+
+
+def tum_verileri_temizle():
+    """Tüm işlem ve ayar kayıtlarını veritabanından siler."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM islemler")
+    cursor.execute("DELETE FROM ayarlar")
     conn.commit()
     conn.close()

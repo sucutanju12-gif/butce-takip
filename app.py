@@ -9,6 +9,8 @@ from database import (
     islem_guncelle,
     aylik_limit_getir,
     aylik_limit_kaydet,
+    ornek_veri_yukle,
+    tum_verileri_temizle,
 )
 from grafikler import kategori_dagilim_grafigi, aylik_karsilastirma_grafigi
 
@@ -75,20 +77,14 @@ if veriler:
     df = pd.DataFrame(veriler, columns=["ID", "Tarih", "Tip", "Kategori", "Tutar", "Açıklama"])
     tarih_serisi = pd.to_datetime(df["Tarih"]).dt.date
 
-    # Metin araması (Açıklama ve Kategori içinde arar)
     arama_metni = st.sidebar.text_input("Açıklama veya Kategori Ara", placeholder="Örn: yemek, kira...")
-
-    # İşlem tipi filtresi
     secili_tip = st.sidebar.selectbox("İşlem Tipi", ["Tümü", "Gider", "Gelir"])
-
-    # Çoklu kategori filtresi
     secili_kategoriler = st.sidebar.multiselect(
         "Kategoriler",
         options=KATEGORILER,
         placeholder="Tümü (filtrelemek için seçin)",
     )
 
-    # Tarih aralığı filtresi
     st.sidebar.markdown("**Tarih Aralığı**")
     min_tarih = tarih_serisi.min()
     max_tarih = tarih_serisi.max()
@@ -96,7 +92,6 @@ if veriler:
     baslangic_tarihi = st.sidebar.date_input("Başlangıç", value=min_tarih)
     bitis_tarihi = st.sidebar.date_input("Bitiş", value=max_tarih)
 
-    # Filtreleri uygula
     filtre_maskesi = pd.Series(True, index=df.index)
 
     if baslangic_tarihi > bitis_tarihi:
@@ -157,11 +152,13 @@ if veriler:
         toplam_gelir = filtreli_df[filtreli_df["Tip"] == "Gelir"]["Tutar"].sum()
         toplam_gider = filtreli_df[filtreli_df["Tip"] == "Gider"]["Tutar"].sum()
         net_bakiye = toplam_gelir - toplam_gider
+        tasarruf_orani = (net_bakiye / toplam_gelir * 100) if toplam_gelir > 0 else 0.0
 
-        m1, m2, m3 = st.columns(3)
+        m1, m2, m3, m4 = st.columns(4)
         m1.metric("Toplam Gelir", f"{toplam_gelir:,.2f} TL")
         m2.metric("Toplam Gider", f"{toplam_gider:,.2f} TL")
         m3.metric("Net Bakiye", f"{net_bakiye:,.2f} TL")
+        m4.metric("Tasarruf Oranı", f"%{tasarruf_orani:.1f}")
 
         # --- 5. SEKMELİ DASHBOARD ALANI ---
         tab_analiz, tab_liste = st.tabs(["📊 Analiz ve Grafikler", "📋 İşlem Listesi ve Yönetim"])
@@ -182,7 +179,15 @@ if veriler:
                     st.plotly_chart(fig_aylik, use_container_width=True)
 
         with tab_liste:
-            st.dataframe(filtreli_df, use_container_width=True, hide_index=True)
+            st.dataframe(
+                filtreli_df,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "ID": st.column_config.NumberColumn("ID", format="#%d", width="small"),
+                    "Tutar": st.column_config.NumberColumn("Tutar", format="%.2f TL"),
+                },
+            )
 
             csv_verisi = filtreli_df.to_csv(index=False).encode("utf-8-sig")
             st.download_button(
@@ -192,7 +197,6 @@ if veriler:
                 mime="text/csv",
             )
 
-            # --- İŞLEM DÜZENLEME VE SİLME PANELİ ---
             with st.expander("✏️ İşlem Düzenle veya Sil"):
                 secenekler = {
                     row["ID"]: f"#{row['ID']} | {row['Tarih']} | {row['Tip']} | {row['Kategori']} | {row['Tutar']:,.2f} TL"
@@ -257,5 +261,24 @@ if veriler:
     else:
         st.warning("Seçilen filtrelere uygun işlem bulunamadı. Sol menüdeki filtreleri gevşetebilirsin.")
 else:
-    st.sidebar.info("Filtreleri kullanmak için önce en az bir işlem eklemelisin.")
-    st.info("Henüz kayıtlı bir işlem yok. Yukarıdaki '➕ Yeni İşlem Ekle' kutusundan ilk kaydını ekleyebilirsin.")
+    st.sidebar.info("Filtreleri kullanmak için önce işlem ekleyin veya örnek veri yükleyin.")
+    st.info(
+        "Henüz kayıtlı bir işlem yok. Yukarıdaki **➕ Yeni İşlem Ekle** bölümünden kendi kaydını girebilir "
+        "ya da uygulamayı hemen test etmek için aşağıdaki butonla 3 aylık örnek veri yükleyebilirsin."
+    )
+    if st.button("🧪 Tek Tıkla Örnek Veri Yükle (Demo)", type="primary"):
+        ornek_veri_yukle()
+        st.rerun()
+
+# --- 6. SOL MENÜ VERİ YÖNETİMİ (DEMO / SIFIRLAMA) ---
+st.sidebar.divider()
+st.sidebar.header("⚙️ Veri Yönetimi")
+
+if st.sidebar.button("🧪 Örnek Veri Ekle", use_container_width=True):
+    ornek_veri_yukle()
+    st.rerun()
+
+sifirla_onay = st.sidebar.checkbox("Tüm verileri silmeyi onayla")
+if st.sidebar.button("🗑️ Tüm Verileri Sıfırla", use_container_width=True, disabled=not sifirla_onay):
+    tum_verileri_temizle()
+    st.rerun()
