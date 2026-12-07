@@ -9,7 +9,7 @@ def get_connection():
 
 
 def init_db():
-    """Veritabanı ve 'islemler' tablosu yoksa oluşturur."""
+    """Veritabanı tablolarını yoksa oluşturur."""
     conn = get_connection()
     cursor = conn.cursor()
 
@@ -21,6 +21,13 @@ def init_db():
             kategori TEXT NOT NULL,
             tutar REAL NOT NULL,
             aciklama TEXT
+        )
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS ayarlar (
+            anahtar TEXT PRIMARY KEY,
+            deger REAL NOT NULL
         )
     """)
 
@@ -38,7 +45,7 @@ def islem_ekle(tarih, tip, kategori, tutar, aciklama):
         INSERT INTO islemler (tarih, tip, kategori, tutar, aciklama)
         VALUES (?, ?, ?, ?, ?)
         """,
-        (tarih, tip, kategori, tutar, aciklama)
+        (tarih, tip, kategori, tutar, aciklama),
     )
 
     conn.commit()
@@ -59,6 +66,7 @@ def islemleri_getir():
 
     conn.close()
     return veriler
+
 
 def islem_sil(islem_id):
     """Verilen ID'ye sahip işlemi veritabanından siler."""
@@ -82,7 +90,37 @@ def islem_guncelle(islem_id, tarih, tip, kategori, tutar, aciklama):
         SET tarih = ?, tip = ?, kategori = ?, tutar = ?, aciklama = ?
         WHERE id = ?
         """,
-        (tarih, tip, kategori, tutar, aciklama, islem_id)
+        (tarih, tip, kategori, tutar, aciklama, islem_id),
+    )
+
+    conn.commit()
+    conn.close()
+
+
+def aylik_limit_getir():
+    """Kayıtlı aylık bütçe limitini döndürür; tanımlı değilse 0.0 döner."""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT deger FROM ayarlar WHERE anahtar = 'aylik_limit'")
+    sonuc = cursor.fetchone()
+
+    conn.close()
+    return float(sonuc[0]) if sonuc else 0.0
+
+
+def aylik_limit_kaydet(limit_tutar):
+    """Aylık bütçe limitini veritabanına kaydeder veya günceller (UPSERT)."""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        """
+        INSERT INTO ayarlar (anahtar, deger)
+        VALUES ('aylik_limit', ?)
+        ON CONFLICT(anahtar) DO UPDATE SET deger = excluded.deger
+        """,
+        (limit_tutar,),
     )
 
     conn.commit()

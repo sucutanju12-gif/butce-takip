@@ -1,7 +1,16 @@
 from datetime import date, datetime
 import pandas as pd
 import streamlit as st
-from database import init_db, islem_ekle, islemleri_getir, islem_sil, islem_guncelle
+from database import (
+    init_db,
+    islem_ekle,
+    islemleri_getir,
+    islem_sil,
+    islem_guncelle,
+    aylik_limit_getir,
+    aylik_limit_kaydet,
+)
+from grafikler import kategori_dagilim_grafigi, aylik_karsilastirma_grafigi
 
 st.set_page_config(page_title="Kişisel Bütçe Takip", page_icon="💰", layout="wide")
 
@@ -21,7 +30,7 @@ KATEGORILER = [
 st.title("💰 Kişisel Finans ve Bütçe Takip")
 
 # --- 1. YENİ İŞLEM EKLEME FORMU ---
-with st.expander("➕ Yeni İşlem Ekle", expanded=True):
+with st.expander("➕ Yeni İşlem Ekle", expanded=False):
     with st.form("islem_formu", clear_on_submit=True):
         col1, col2 = st.columns(2)
 
@@ -42,9 +51,24 @@ with st.expander("➕ Yeni İşlem Ekle", expanded=True):
 
 st.divider()
 
-# --- 2. VERİLERİ ÇEK VE SOL MENÜ FİLTRELERİNİ OLUŞTUR ---
+# --- 2. VERİLERİ ÇEK VE SOL MENÜYÜ OLUŞTUR ---
 veriler = islemleri_getir()
+mevcut_limit = aylik_limit_getir()
 
+st.sidebar.header("🎯 Aylık Bütçe Limiti")
+yeni_limit = st.sidebar.number_input(
+    "Aylık Gider Limiti (TL)",
+    min_value=0.0,
+    step=250.0,
+    value=mevcut_limit,
+    format="%.2f",
+    help="0 girerseniz bütçe limiti takibi kapatılır.",
+)
+if st.sidebar.button("Limiti Kaydet", use_container_width=True):
+    aylik_limit_kaydet(yeni_limit)
+    st.rerun()
+
+st.sidebar.divider()
 st.sidebar.header("🔍 Filtreleme ve Arama")
 
 if veriler:
@@ -57,7 +81,7 @@ if veriler:
     # İşlem tipi filtresi
     secili_tip = st.sidebar.selectbox("İşlem Tipi", ["Tümü", "Gider", "Gelir"])
 
-    # Çoklu kategori filtresi (boş bırakılırsa tüm kategoriler gösterilir)
+    # Çoklu kategori filtresi
     secili_kategoriler = st.sidebar.multiselect(
         "Kategoriler",
         options=KATEGORILER,
@@ -94,8 +118,39 @@ if veriler:
 
     filtreli_df = df[filtre_maskesi]
 
-    # --- 3. ÖZET KARTLARI VE İŞLEM LİSTESİ ---
-    st.subheader("Bütçe Özeti ve İşlemler")
+    # --- 3. AYLIK BÜTÇE LİMİTİ TAKİP ÇUBUĞU ---
+    if mevcut_limit > 0:
+        bu_ay = date.today().strftime("%Y-%m")
+        bu_ay_gider = df[(df["Tip"] == "Gider") & (df["Tarih"].str.startswith(bu_ay))]["Tutar"].sum()
+        oran = bu_ay_gider / mevcut_limit
+        yuzde = oran * 100
+
+        st.subheader(f"🎯 {bu_ay} Aylık Bütçe Durumu")
+        st.progress(min(oran, 1.0))
+
+        if oran >= 1.0:
+            asim = bu_ay_gider - mevcut_limit
+            st.error(
+                f"🚨 Aylık bütçe limitini **{asim:,.2f} TL** aştın! "
+                f"(Harcanan: {bu_ay_gider:,.2f} TL / Limit: {mevcut_limit:,.2f} TL — %{yuzde:.1f})"
+            )
+        elif oran >= 0.8:
+            kalan = mevcut_limit - bu_ay_gider
+            st.warning(
+                f"⚠️ Aylık bütçe limitinin **%{yuzde:.1f}**'ine ulaştın! "
+                f"Kalan limit: **{kalan:,.2f} TL** ({bu_ay_gider:,.2f} TL / {mevcut_limit:,.2f} TL)"
+            )
+        else:
+            kalan = mevcut_limit - bu_ay_gider
+            st.success(
+                f"✅ Bütçe kontrol altında: **{bu_ay_gider:,.2f} TL** / {mevcut_limit:,.2f} TL "
+                f"(%{yuzde:.1f} kullanıldı — Kalan: **{kalan:,.2f} TL**)"
+            )
+
+        st.divider()
+
+    # --- 4. ÖZET KARTLARI ---
+    st.subheader("Bütçe Özeti")
     st.caption(f"Toplam {len(df)} kayıttan {len(filtreli_df)} tanesi gösteriliyor.")
 
     if not filtreli_df.empty:
@@ -108,80 +163,99 @@ if veriler:
         m2.metric("Toplam Gider", f"{toplam_gider:,.2f} TL")
         m3.metric("Net Bakiye", f"{net_bakiye:,.2f} TL")
 
-        st.dataframe(filtreli_df, use_container_width=True, hide_index=True)
+        # --- 5. SEKMELİ DASHBOARD ALANI ---
+        tab_analiz, tab_liste = st.tabs(["📊 Analiz ve Grafikler", "📋 İşlem Listesi ve Yönetim"])
 
-        csv_verisi = filtreli_df.to_csv(index=False).encode("utf-8-sig")
-        st.download_button(
-            label="📥 Filtrelenmiş Tabloyu CSV Olarak İndir",
-            data=csv_verisi,
-            file_name=f"butce_raporu_{date.today()}.csv",
-            mime="text/csv",
-        )
+        with tab_analiz:
+            g1, g2 = st.columns(2)
 
-        # --- 4. İŞLEM DÜZENLEME VE SİLME PANELİ ---
-        with st.expander("✏️ İşlem Düzenle veya Sil"):
-            secenekler = {
-                row["ID"]: f"#{row['ID']} | {row['Tarih']} | {row['Tip']} | {row['Kategori']} | {row['Tutar']:,.2f} TL"
-                for _, row in filtreli_df.iterrows()
-            }
+            with g1:
+                fig_kategori = kategori_dagilim_grafigi(filtreli_df)
+                if fig_kategori is not None:
+                    st.plotly_chart(fig_kategori, use_container_width=True)
+                else:
+                    st.info("Seçilen filtrede gösterilecek gider kaydı bulunmuyor.")
 
-            secili_id = st.selectbox(
-                "İşlem Seç",
-                options=list(secenekler.keys()),
-                format_func=lambda x: secenekler[x],
+            with g2:
+                fig_aylik = aylik_karsilastirma_grafigi(filtreli_df)
+                if fig_aylik is not None:
+                    st.plotly_chart(fig_aylik, use_container_width=True)
+
+        with tab_liste:
+            st.dataframe(filtreli_df, use_container_width=True, hide_index=True)
+
+            csv_verisi = filtreli_df.to_csv(index=False).encode("utf-8-sig")
+            st.download_button(
+                label="📥 Filtrelenmiş Tabloyu CSV Olarak İndir",
+                data=csv_verisi,
+                file_name=f"butce_raporu_{date.today()}.csv",
+                mime="text/csv",
             )
 
-            secili_kayit = filtreli_df[filtreli_df["ID"] == secili_id].iloc[0]
+            # --- İŞLEM DÜZENLEME VE SİLME PANELİ ---
+            with st.expander("✏️ İşlem Düzenle veya Sil"):
+                secenekler = {
+                    row["ID"]: f"#{row['ID']} | {row['Tarih']} | {row['Tip']} | {row['Kategori']} | {row['Tutar']:,.2f} TL"
+                    for _, row in filtreli_df.iterrows()
+                }
 
-            tab_guncelle, tab_sil = st.tabs(["✏️ Güncelle", "🗑️ Sil"])
+                secili_id = st.selectbox(
+                    "İşlem Seç",
+                    options=list(secenekler.keys()),
+                    format_func=lambda x: secenekler[x],
+                )
 
-            with tab_guncelle:
-                with st.form("guncelle_formu"):
-                    g_col1, g_col2 = st.columns(2)
+                secili_kayit = filtreli_df[filtreli_df["ID"] == secili_id].iloc[0]
 
-                    mevcut_tarih = datetime.strptime(secili_kayit["Tarih"], "%Y-%m-%d").date()
-                    mevcut_tip_idx = 0 if secili_kayit["Tip"] == "Gider" else 1
-                    mevcut_kat_idx = (
-                        KATEGORILER.index(secili_kayit["Kategori"])
-                        if secili_kayit["Kategori"] in KATEGORILER
-                        else 0
-                    )
+                tab_guncelle, tab_sil = st.tabs(["✏️ Güncelle", "🗑️ Sil"])
 
-                    with g_col1:
-                        yeni_tarih = st.date_input("Tarih", value=mevcut_tarih)
-                        yeni_tip = st.selectbox("İşlem Tipi", ["Gider", "Gelir"], index=mevcut_tip_idx)
+                with tab_guncelle:
+                    with st.form("guncelle_formu"):
+                        g_col1, g_col2 = st.columns(2)
 
-                    with g_col2:
-                        yeni_kategori = st.selectbox("Kategori", KATEGORILER, index=mevcut_kat_idx)
-                        yeni_tutar = st.number_input(
-                            "Tutar (TL)",
-                            min_value=0.01,
-                            step=10.0,
-                            value=float(secili_kayit["Tutar"]),
-                            format="%.2f",
+                        mevcut_tarih = datetime.strptime(secili_kayit["Tarih"], "%Y-%m-%d").date()
+                        mevcut_tip_idx = 0 if secili_kayit["Tip"] == "Gider" else 1
+                        mevcut_kat_idx = (
+                            KATEGORILER.index(secili_kayit["Kategori"])
+                            if secili_kayit["Kategori"] in KATEGORILER
+                            else 0
                         )
 
-                    yeni_aciklama = st.text_input("Açıklama", value=secili_kayit["Açıklama"] or "")
-                    guncelle_btn = st.form_submit_button("Değişiklikleri Kaydet", type="primary")
+                        with g_col1:
+                            yeni_tarih = st.date_input("Tarih", value=mevcut_tarih)
+                            yeni_tip = st.selectbox("İşlem Tipi", ["Gider", "Gelir"], index=mevcut_tip_idx)
 
-                    if guncelle_btn:
-                        islem_guncelle(
-                            int(secili_id),
-                            str(yeni_tarih),
-                            yeni_tip,
-                            yeni_kategori,
-                            yeni_tutar,
-                            yeni_aciklama,
-                        )
+                        with g_col2:
+                            yeni_kategori = st.selectbox("Kategori", KATEGORILER, index=mevcut_kat_idx)
+                            yeni_tutar = st.number_input(
+                                "Tutar (TL)",
+                                min_value=0.01,
+                                step=10.0,
+                                value=float(secili_kayit["Tutar"]),
+                                format="%.2f",
+                            )
+
+                        yeni_aciklama = st.text_input("Açıklama", value=secili_kayit["Açıklama"] or "")
+                        guncelle_btn = st.form_submit_button("Değişiklikleri Kaydet", type="primary")
+
+                        if guncelle_btn:
+                            islem_guncelle(
+                                int(secili_id),
+                                str(yeni_tarih),
+                                yeni_tip,
+                                yeni_kategori,
+                                yeni_tutar,
+                                yeni_aciklama,
+                            )
+                            st.rerun()
+
+                with tab_sil:
+                    st.warning(f"Seçili kayıt kalıcı olarak silinecek: **{secenekler[secili_id]}**")
+                    if st.button("Seçili İşlemi Sil", type="primary"):
+                        islem_sil(int(secili_id))
                         st.rerun()
-
-            with tab_sil:
-                st.warning(f"Seçili kayıt kalıcı olarak silinecek: **{secenekler[secili_id]}**")
-                if st.button("Seçili İşlemi Sil", type="primary"):
-                    islem_sil(int(secili_id))
-                    st.rerun()
     else:
         st.warning("Seçilen filtrelere uygun işlem bulunamadı. Sol menüdeki filtreleri gevşetebilirsin.")
 else:
     st.sidebar.info("Filtreleri kullanmak için önce en az bir işlem eklemelisin.")
-    st.info("Henüz kayıtlı bir işlem yok. Yukarıdaki formdan ilk kaydını ekleyebilirsin.")
+    st.info("Henüz kayıtlı bir işlem yok. Yukarıdaki '➕ Yeni İşlem Ekle' kutusundan ilk kaydını ekleyebilirsin.")
