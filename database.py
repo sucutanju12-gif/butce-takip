@@ -59,3 +59,31 @@ def islemleri_getir():
 
     conn.close()
     return veriler
+
+def islem_sil(islem_id):
+    """Verilen ID'ye sahip işlemi veritabanından siler."""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("DELETE FROM islemler WHERE id = ?", (islem_id,))
+
+    conn.commit()
+    conn.close()
+
+
+def islem_guncelle(islem_id, tarih, tip, kategori, tutar, aciklama):
+    """Verilen ID'ye sahip işlemin bilgilerini günceller."""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        """
+        UPDATE islemler
+        SET tarih = ?, tip = ?, kategori = ?, tutar = ?, aciklama = ?
+        WHERE id = ?
+        """,
+        (tarih, tip, kategori, tutar, aciklama, islem_id)
+    )
+
+    conn.commit()
+    conn.close()
