@@ -169,14 +169,14 @@ if veriler:
             with g1:
                 fig_kategori = kategori_dagilim_grafigi(filtreli_df)
                 if fig_kategori is not None:
-                    st.plotly_chart(fig_kategori, use_container_width=True)
+                    st.plotly_chart(fig_kategori, use_container_width=True, config={"displayModeBar": False},)
                 else:
                     st.info("Seçilen filtrede gösterilecek gider kaydı bulunmuyor.")
 
             with g2:
                 fig_aylik = aylik_karsilastirma_grafigi(filtreli_df)
                 if fig_aylik is not None:
-                    st.plotly_chart(fig_aylik, use_container_width=True)
+                    st.plotly_chart(fig_aylik, use_container_width=True, config={"displayModeBar": False},)
 
         with tab_liste:
             st.dataframe(
