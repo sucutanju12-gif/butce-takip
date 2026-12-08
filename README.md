@@ -1,4 +1,4 @@
-# 💰 Kişisel Finans ve Bütçe Takip Uygulaması
+#  Kişisel Finans ve Bütçe Takip Uygulaması
 
 Python, SQLite, Pandas, Plotly ve Streamlit kullanılarak geliştirilmiş; gelir-gider takibi, dinamik filtreleme, interaktif veri görselleştirme ve aylık bütçe limiti kontrolü sunan web tabanlı kişisel finans yönetim uygulaması.
 
@@ -8,7 +8,7 @@ Python, SQLite, Pandas, Plotly ve Streamlit kullanılarak geliştirilmiş; gelir
 
 ---
 
-## ✨ Öne Çıkan Özellikler
+##  Öne Çıkan Özellikler
 
 * **Tam CRUD İşlemleri:** Gelir ve gider kayıtlarını ekleme, listeleme, güncelleme ve silme.
 * **İnteraktif Analitik Panel (Dashboard):** Plotly ile kategori bazlı gider dağılımı (donut grafiği) ve aylık gelir-gider karşılaştırması (gruplu sütun grafiği).
