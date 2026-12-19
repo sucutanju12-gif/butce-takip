@@ -33,6 +33,10 @@ Uygulama, okunabilirliği ve sürdürülebilirliği artırmak amacıyla modüler
 
 **Teknoloji Yığını:** Python 3, Streamlit, SQLite3, Pandas, Plotly, Git / GitHub.
 
+## 🤖 Geliştirme Süreci ve Yapay Zekâ Kullanımı
+
+Bu proje, **yapay zekâ destekli geliştirme (AI-assisted development)** yaklaşımıyla oluşturulmuştur. Geliştirme sürecinde yapay zekâ araçlarından kod taslakları, hata ayıklama (debugging) ve mimari değerlendirme konularında destek alınmış; veritabanı şemasının kurgulanması, iş kurallarının yerel ortamda test edilmesi, arayüz iyileştirmeleri, Git/GitHub sürüm yönetimi ve Streamlit Community Cloud üzerinde canlıya alma süreçleri tarafımdan yürütülmüştür.
+
 ---
 
 ## Yerel Ortamda Çalıştırma
